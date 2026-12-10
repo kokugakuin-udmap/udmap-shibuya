@@ -143,6 +143,19 @@ main{max-width:1180px;margin:0 auto;padding:1rem clamp(.75rem,3vw,2rem) 3rem}
 .home h2.sec{font-size:1.15rem;margin:.2rem 0 .5rem}
 .mapwrap{background:var(--map-bg);border:1px solid var(--line);border-radius:10px;padding:.5rem;overflow-x:auto;overflow-y:hidden}
 .hit{fill:transparent!important;stroke:none!important;filter:none!important}
+/* 地図が横に続いていることを示す手がかり（端の影と矢印は常時・動きなし。初回だけ短い案内を重ねる） */
+.mapouter{position:relative;min-width:0;max-width:100%}
+.mapedge{position:absolute;top:1px;bottom:1px;width:3.2rem;pointer-events:none;visibility:hidden;display:grid;align-items:center}
+.mapedge.r{right:1px;border-radius:0 10px 10px 0;background:linear-gradient(to left,rgba(0,0,0,.28),rgba(0,0,0,0));justify-items:end}
+.mapedge.l{left:1px;border-radius:10px 0 0 10px;background:linear-gradient(to right,rgba(0,0,0,.28),rgba(0,0,0,0));justify-items:start}
+.mapgo{pointer-events:auto;display:grid;place-items:center;width:2.75rem;height:2.75rem;margin:0 .2rem;border-radius:50%;background:#FFFFFF;color:#000000;border:2px solid #000000;font:inherit;font-weight:700;font-size:1.5rem;line-height:1;cursor:pointer;padding:0 0 .15rem}
+.mapgo:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.mapouter.more-r .mapedge.r,.mapouter.more-l .mapedge.l{visibility:visible}
+.mapcue{position:absolute;inset:0;display:none;place-items:center;background:rgba(0,0,0,.45);border-radius:10px;pointer-events:none}
+.mapouter.cue .mapcue{display:grid}
+.cuebox{display:inline-flex;flex-direction:column;align-items:center;gap:.3rem;background:#000000;color:#FFFFFF;border:2px solid #FFFFFF;border-radius:12px;padding:.7rem 1.1rem;font-weight:700;font-size:1rem}
+.cuebox svg{animation:cueslide 1.1s ease-in-out 2}
+@keyframes cueslide{0%,100%{transform:translateX(0)}30%{transform:translateX(-12px)}70%{transform:translateX(12px)}}
 .maphint{display:none;font-size:.85rem;color:var(--ink2);margin:.3rem 0 0}
 @media (max-width:719px){.mapwrap svg{min-width:680px}.maphint{display:block}}
 .mapwrap svg{width:100%;height:auto;display:block}
@@ -377,7 +390,7 @@ footer .in{max-width:1180px;margin:0 auto;display:grid;gap:.3rem}
       <span class="lbl">設備でしぼり込む</span>
     </div>
     <div class="home">
-      <div class="mapwrap" id="mapwrap"></div><p class="maphint">地図は左右にスクロールできます。同じ内容を下の一覧にも載せています。</p>
+      <div class="mapouter"><div class="mapwrap" id="mapwrap"></div><div class="mapedge l"><button type="button" class="mapgo" data-dir="-1" aria-label="地図を左へ動かす"><span aria-hidden="true">‹</span></button></div><div class="mapedge r"><button type="button" class="mapgo" data-dir="1" aria-label="地図を右へ動かす"><span aria-hidden="true">›</span></button></div><div class="mapcue" aria-hidden="true"><span class="cuebox"><svg viewBox="0 0 48 24" width="48" height="24"><path d="M14 5 6 12l8 7M34 5l8 7-8 7M8 12h32" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>左右にスライドできます</span></span></div></div><p class="maphint">地図は左右にスライドできます（両端の ‹ › ボタンでも動かせます）。同じ内容を下の一覧にも載せています。</p>
       <div>
         <h2 class="sec">建物を選ぶ</h2>
         <ul class="blist" id="blist"></ul>
@@ -432,7 +445,7 @@ footer .in{max-width:1180px;margin:0 auto;display:grid;gap:.3rem}
 <footer><div class="in">
   <div>國學院大學 障がい学生支援 ユニバーサルデザインマップ プロジェクト（学生サポーター＋教員）／ 調査：学生サポーターによる巡検（2026年6月・11月・12月）</div>
   <div><a href="#/a11y">アクセシビリティについて</a></div>
-  <div>掲載内容は調査時点の情報です。設備は改修等により変わることがあります。／ 最終更新：2026年12月9日（v1.13）</div>
+  <div>掲載内容は調査時点の情報です。設備は改修等により変わることがあります。／ 最終更新：2026年12月10日（v1.14）</div>
 </div></footer>
 
 <div class="lb" id="lb" role="dialog" aria-modal="true" aria-label="写真の拡大表示">
@@ -506,6 +519,33 @@ function bSummary(b){
   const ts = done.filter(matches);
   const multi = [...new Set(done.filter(t=>t.type==='多目的').map(t=>t.floor))].sort((a,c)=>FLOOR_ORDER.indexOf(a)-FLOOR_ORDER.indexOf(c));
   return {ts, multi, done};
+}
+// 地図が横にはみ出すとき：端に影と矢印を出し、最初の1回だけ「スライドできます」の案内を短く表示する
+let cueDone = false; try{ cueDone = sessionStorage.getItem('udmap-cue')==='1'; }catch(e){}
+function endCue(o){ if(!o) return; o.classList.remove('cue'); o._nudge = false; clearTimeout(o._t); clearTimeout(o._t2); }
+function startCue(w,o){
+  if(cueDone || w.scrollWidth - w.clientWidth <= 4) return;
+  cueDone = true; try{ sessionStorage.setItem('udmap-cue','1'); }catch(e){}
+  o.classList.add('cue');
+  if(motionOn()){   // 動きがオンのときだけ、地図を少し動かして戻す（約1.5秒・1回きり）
+    o._nudge = true; w.scrollTo({left:72, behavior:'smooth'});
+    o._t2 = setTimeout(()=>{ if(o._nudge){ w.scrollTo({left:0, behavior:'smooth'}); setTimeout(()=>{ o._nudge = false; }, 700); } }, 800);
+  }
+  o._t = setTimeout(()=>endCue(o), motionOn()?2800:4000);
+}
+function mapEdges(w){
+  const o = w.parentNode; if(!o || !o.classList.contains('mapouter')) return;
+  const upd = ()=>{ const max = w.scrollWidth - w.clientWidth; o.classList.toggle('more-r', max>4 && w.scrollLeft < max-4); o.classList.toggle('more-l', w.scrollLeft > 4); };
+  if(!w._edges){
+    w._edges = true;
+    w.addEventListener('scroll', ()=>{ upd(); if(!o._nudge) endCue(o); }, {passive:true});
+    ['pointerdown','touchstart','wheel','keydown'].forEach(ev=>w.addEventListener(ev, ()=>endCue(o), {passive:true}));
+    window.addEventListener('resize', upd);
+    o.querySelectorAll('.mapgo').forEach(btn=>btn.onclick=()=>{ endCue(o); w.scrollBy({left:Number(btn.dataset.dir)*Math.round(w.clientWidth*0.7), behavior:motionOn()?'smooth':'auto'}); });
+    if('IntersectionObserver' in window) new IntersectionObserver(es=>{ es.forEach(e=>{ upd(); if(e.isIntersecting && e.intersectionRatio>=.6) startCue(w,o); }); }, {threshold:[0,.6]}).observe(o);
+    if('ResizeObserver' in window) new ResizeObserver(upd).observe(w);
+  }
+  upd();
 }
 function renderMap(target='#mapwrap', opts={}){
   const W=1000,H=605; const F = DATA.features || {};
@@ -600,7 +640,7 @@ function renderMap(target='#mapwrap', opts={}){
   if(opts.route) lg += `<span><i class="sw" style="background:var(--map-multi)"></i>選んだ経路（番号は手順に対応）</span>`;
   if(!brl) lg += `<span><i class="sw aed"></i>AED（1階）</span><span><i class="sw ev"></i>エレベーター</span>`;
   s += `</svg><div class="legend2" aria-label="図の凡例">${lg}</div><div class="cap"><span>配置は模式図です（実際の縮尺・形とは異なります）</span></div>`;
-  const w = $(target); w.innerHTML = s;
+  const w = $(target); w.innerHTML = s; mapEdges(w);
   w.querySelectorAll('.bld[data-b]').forEach(g=>{
     const go = ()=>{ location.hash = `#/b/${g.dataset.b}`; };
     g.addEventListener('click', go);
@@ -680,7 +720,7 @@ function renderMove(anchor){
   // map
   h += `<section class="mv-sec" id="mv-map" aria-labelledby="mv-map-h"><h2 id="mv-map-h">キャンパス図（表示する情報を選ぶ）</h2>`;
   h += `<div class="layers" role="group" aria-label="図に表示する情報">${[['slope','スロープ・段差'],['braille','点字ブロック'],['ev','エレベーター・AED']].map(([k,l])=>`<button type="button" data-layer="${k}" aria-pressed="${mvLayers.has(k)}">${l}</button>`).join('')}</div>`;
-  h += `<div class="mapwrap" id="mapwrap2"></div><p class="maphint">地図は左右にスクロールできます。同じ内容を下に文章でも載せています。</p><p class="sr" id="mapdesc2">${esc(mvMapDesc())}</p></section>`;
+  h += `<div class="mapouter"><div class="mapwrap" id="mapwrap2"></div><div class="mapedge l"><button type="button" class="mapgo" data-dir="-1" aria-label="地図を左へ動かす"><span aria-hidden="true">‹</span></button></div><div class="mapedge r"><button type="button" class="mapgo" data-dir="1" aria-label="地図を右へ動かす"><span aria-hidden="true">›</span></button></div><div class="mapcue" aria-hidden="true"><span class="cuebox"><svg viewBox="0 0 48 24" width="48" height="24"><path d="M14 5 6 12l8 7M34 5l8 7-8 7M8 12h32" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><span>左右にスライドできます</span></span></div></div><p class="maphint">地図は左右にスライドできます（両端の ‹ › ボタンでも動かせます）。同じ内容を下に文章でも載せています。</p><p class="sr" id="mapdesc2">${esc(mvMapDesc())}</p></section>`;
   // route
   const froms = R.from||[], tos = R.to||[];
   h += `<section class="mv-sec" id="mv-route" aria-labelledby="mv-route-h"><h2 id="mv-route-h">行き方（出発地と目的地を選ぶ）</h2>`;
