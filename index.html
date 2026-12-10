@@ -146,8 +146,8 @@ main{max-width:1180px;margin:0 auto;padding:1rem clamp(.75rem,3vw,2rem) 3rem}
 /* 地図が横に続いていることを示す手がかり（端の影と矢印は常時・動きなし。初回だけ短い案内を重ねる） */
 .mapouter{position:relative;min-width:0;max-width:100%}
 .mapedge{position:absolute;top:1px;bottom:1px;width:3.2rem;pointer-events:none;visibility:hidden;display:grid;align-items:center}
-.mapedge.r{right:1px;border-radius:0 10px 10px 0;background:linear-gradient(to left,rgba(0,0,0,.28),rgba(0,0,0,0));justify-items:end}
-.mapedge.l{left:1px;border-radius:10px 0 0 10px;background:linear-gradient(to right,rgba(0,0,0,.28),rgba(0,0,0,0));justify-items:start}
+.mapedge.r{right:1px;border-radius:0 10px 10px 0;background:linear-gradient(to left,rgba(0,0,0,.24),rgba(0,0,0,0) 34%);justify-items:end}
+.mapedge.l{left:1px;border-radius:10px 0 0 10px;background:linear-gradient(to right,rgba(0,0,0,.24),rgba(0,0,0,0) 34%);justify-items:start}
 .mapgo{pointer-events:auto;display:grid;place-items:center;width:2.75rem;height:2.75rem;margin:0 .2rem;border-radius:50%;background:#FFFFFF;color:#000000;border:2px solid #000000;font:inherit;font-weight:700;font-size:1.5rem;line-height:1;cursor:pointer;padding:0 0 .15rem}
 .mapgo:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 .mapouter.more-r .mapedge.r,.mapouter.more-l .mapedge.l{visibility:visible}
@@ -445,7 +445,7 @@ footer .in{max-width:1180px;margin:0 auto;display:grid;gap:.3rem}
 <footer><div class="in">
   <div>國學院大學 障がい学生支援 ユニバーサルデザインマップ プロジェクト（学生サポーター＋教員）／ 調査：学生サポーターによる巡検（2026年6月・11月・12月）</div>
   <div><a href="#/a11y">アクセシビリティについて</a></div>
-  <div>掲載内容は調査時点の情報です。設備は改修等により変わることがあります。／ 最終更新：2026年12月10日（v1.14）</div>
+  <div>掲載内容は調査時点の情報です。設備は改修等により変わることがあります。／ 最終更新：2026年12月10日（v1.15）</div>
 </div></footer>
 
 <div class="lb" id="lb" role="dialog" aria-modal="true" aria-label="写真の拡大表示">
@@ -527,11 +527,20 @@ function startCue(w,o){
   if(cueDone || w.scrollWidth - w.clientWidth <= 4) return;
   cueDone = true; try{ sessionStorage.setItem('udmap-cue','1'); }catch(e){}
   o.classList.add('cue');
-  if(motionOn()){   // 動きがオンのときだけ、地図を少し動かして戻す（約1.5秒・1回きり）
-    o._nudge = true; w.scrollTo({left:72, behavior:'smooth'});
-    o._t2 = setTimeout(()=>{ if(o._nudge){ w.scrollTo({left:0, behavior:'smooth'}); setTimeout(()=>{ o._nudge = false; }, 700); } }, 800);
+  if(motionOn()){   // 動きがオンのときだけ、地図を左端から右端まで動かして左端へ戻す（案内の表示時間 約2.8秒に合わせる・1回きり）
+    const max = w.scrollWidth - w.clientWidth, T = 2800, go = 1250, hold = 300; const t0 = performance.now();
+    const ease = x => x<.5 ? 2*x*x : 1 - Math.pow(-2*x+2, 2)/2;
+    o._nudge = true;
+    const step = now => {
+      if(!o._nudge) return;                       // 触れられたらその場で止める
+      const e = now - t0; let x;
+      if(e < go) x = ease(e/go); else if(e < go+hold) x = 1; else if(e < T) x = 1 - ease((e-go-hold)/(T-go-hold)); else x = 0;
+      w.scrollLeft = Math.round(max*x);
+      if(e < T) requestAnimationFrame(step); else o._nudge = false;
+    };
+    requestAnimationFrame(step);
   }
-  o._t = setTimeout(()=>endCue(o), motionOn()?2800:4000);
+  o._t = setTimeout(()=>endCue(o), motionOn()?2900:4000);
 }
 function mapEdges(w){
   const o = w.parentNode; if(!o || !o.classList.contains('mapouter')) return;
